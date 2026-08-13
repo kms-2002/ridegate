@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>라이드게이트 RideGate — 전동킥보드 실시간 안전 인증 서비스</title>
+<style>
+  :root{
+    --canvas:#F3F4F6;
+    --surface:#F9FAFB;
+    --card:#FFFFFF;
+    --chip:#F3F4F6;
+    --ink:#111827;
+    --ink-dim:#6B7280;
+    --line:#E5E7EB;
+    --accent:#2563EB;
+    --accent-strong:#1D4ED8;
+    --on-accent:#FFFFFF;
+    --pass:#16A34A;
+    --pass-soft:#DCFCE7;
+    --block:#DC2626;
+    --block-soft:#FEE2E2;
+    --camera-bg:#111827;
+    --font-sans:"Apple SD Gothic Neo","Malgun Gothic",-apple-system,"Segoe UI","Noto Sans KR",Roboto,Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,"SF Mono",Consolas,"Liberation Mono",monospace;
+  }
+
+  /* 라이트 화면으로 고정 — 시스템 다크모드와 무관하게 항상 동일하게 보이도록 */
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--canvas);
+    color:var(--ink);
+    font-family:var(--font-sans);
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{text-wrap:balance; margin:0; font-weight:800;}
+  p{margin:0;}
+  button{font-family:inherit;}
+  code{font-family:var(--font-mono);}
+  ::selection{background:var(--accent); color:var(--on-accent);}
+
+  /* ---------- APP FRAME (max-width 480 컬럼, 실제 배포된 앱과 동일한 포맷) ---------- */
+  .canvas{min-height:100vh; background:var(--canvas); display:flex; justify-content:center;}
+  .app-col{
+    width:100%; max-width:480px; min-height:100vh;
+    background:var(--surface);
+    display:flex; flex-direction:column;
+    box-shadow:0 0 24px rgba(0,0,0,0.05);
+  }
+  .app-main{flex:1; display:flex; flex-direction:column; padding:26px 22px 18px; gap:16px; overflow:auto;}
+
+  /* 단일 메시지 화면(잠금 안내, 완료 화면 등) 전용 히어로 레이아웃 */
+  .hero-main{
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:40px 24px; gap:24px;
+  }
+  .hero-icon{
+    width:84px; height:84px; border-radius:20px; background:var(--accent);
+    display:flex; align-items:center; justify-content:center; font-size:36px; flex-shrink:0;
+  }
+  .hero-icon.muted{background:var(--chip); color:var(--ink-dim);}
+  .hero-icon.bad{background:var(--block-soft);}
+  .hero-title{font-size:20px; font-weight:800; line-height:1.4; color:var(--ink);}
+  .hero-sub{font-size:13.5px; color:var(--ink-dim); line-height:1.6; max-width:26ch;}
+  .hero-meta{font-family:var(--font-mono); font-size:11.5px; color:var(--ink-dim); line-height:1.7;}
+  .hero-cta{width:100%; max-width:280px;}
+
+  /* ---------- SCREEN HEADER ---------- */
+  .page-head{display:flex; align-items:center; gap:10px;}
+  .back-btn{
+    width:32px; height:32px; border-radius:50%; border:1px solid var(--line); background:var(--card);
+    color:var(--ink); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;
+    font-size:15px;
+  }
+  .page-head .titles{min-width:0;}
+  .page-head .scr-title{font-size:17px; font-weight:800; color:var(--ink);}
+  .page-head .scr-sub{font-size:12px; color:var(--ink-dim); margin-top:1px;}
+  .brandmark{display:flex; align-items:center; gap:10px;}
+  .brandmark .mark{
+    width:36px; height:36px; border-radius:10px; background:var(--accent); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0;
+  }
+  .brandmark .word{font-weight:800; font-size:15px; color:var(--ink);}
+
+  .scr-title{font-size:19px; font-weight:800; letter-spacing:-0.01em; color:var(--ink);}
+  .scr-sub{font-size:13px; color:var(--ink-dim); margin-top:2px;}
+
+  /* ---------- DASHBOARD ---------- */
+  .status-row{display:flex; gap:8px;}
+  .status-chip{
+    flex:1; border-radius:12px; padding:10px 12px; background:var(--card); border:1px solid var(--line);
+  }
+  .status-chip .lbl{font-size:11px; color:var(--ink-dim); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.06em;}
+  .status-chip .val{font-size:13.5px; font-weight:700; margin-top:3px; color:var(--ink);}
+  .status-chip.ok{background:var(--pass-soft); border-color:transparent;}
+  .status-chip.ok .val{color:var(--pass);}
+
+  .tile{
+    display:flex; align-items:center; gap:12px; text-align:left;
+    border-radius:14px; padding:14px; border:1px solid var(--line); background:var(--card);
+    cursor:pointer; width:100%;
+  }
+  .tile .ic{
+    width:38px; height:38px; border-radius:10px; background:var(--chip);
+    display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;
+  }
+  .tile .t{font-size:14px; font-weight:700; color:var(--ink);}
+  .tile .d{font-size:12px; color:var(--ink-dim); margin-top:2px;}
+  .tile .chev{margin-left:auto; color:var(--ink-dim); flex-shrink:0;}
+  .tile.locked{opacity:.6;}
+  .tile.done .ic{background:var(--pass-soft);}
+
+  .stat-card{
+    border-radius:14px; padding:14px; border:1px solid var(--line); background:var(--card);
+  }
+  .stat-card .hd{display:flex; align-items:baseline; justify-content:space-between; gap:8px;}
+  .stat-card .hd .t{font-size:13px; font-weight:700; color:var(--ink);}
+  .stat-card .hd .sample-tag{
+    font-family:var(--font-mono); font-size:9.5px; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--ink-dim); background:var(--chip); border:1px solid var(--line);
+    padding:2px 6px; border-radius:100px; white-space:nowrap;
+  }
+  .stat-card svg{display:block; width:100%; height:auto; margin-top:8px;}
+  .stat-card .bar-fill{fill:var(--accent);}
+  .stat-card .baseline{stroke:var(--line); stroke-width:1;}
+  .stat-card .cap-row{display:flex; justify-content:space-between; margin-top:4px; font-size:10.5px; color:var(--ink-dim); font-family:var(--font-mono);}
+  .stat-card .foot-note{margin-top:8px; font-size:11px; color:var(--ink-dim);}
+
+  /* ---------- SHARED ---------- */
+  .banner{
+    border-radius:12px; padding:12px 14px; font-size:13px; display:flex; gap:10px; align-items:flex-start;
+  }
+  .banner.warn{background:var(--chip); color:var(--ink-dim); border:1px solid var(--line);}
+  .banner.pass{background:var(--pass-soft); color:#15803D;}
+  .banner.block{background:var(--block-soft); color:var(--block);}
+
+  .btn{
+    appearance:none; border:none; cursor:pointer; border-radius:12px;
+    font-family:inherit; font-weight:700; font-size:15px; padding:14px 16px;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    transition:transform .12s ease, opacity .12s ease;
+  }
+  .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .btn:active{transform:scale(0.98);}
+  .btn-primary{background:var(--accent); color:var(--on-accent);}
+  .btn-primary:disabled{opacity:.5; cursor:default;}
+  .btn-ghost{background:var(--card); color:var(--ink-dim); border:1px solid var(--line);}
+  .btn-block{background:var(--block); color:#fff;}
+  .btn-link{background:none; color:var(--ink-dim); font-weight:600; text-decoration:underline; padding:6px 0; font-size:13px;}
+
+  .rider-card{
+    display:flex; gap:10px; align-items:center;
+    background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px;
+  }
+  .avatar{
+    width:38px; height:38px; border-radius:50%; background:var(--accent); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex-shrink:0;
+  }
+  .rider-card .name{font-size:14px; font-weight:700; color:var(--ink);}
+  .rider-card .meta{font-size:12px; color:var(--ink-dim); font-family:var(--font-mono);}
+
+  .checklist{display:flex; flex-direction:column; gap:8px;}
+  .check-item{
+    display:flex; align-items:center; gap:10px; font-size:13.5px;
+    padding:9px 10px; border-radius:10px; background:var(--chip); border:1px solid var(--line);
+    color:var(--ink-dim);
+  }
+  .check-item .box{
+    width:18px; height:18px; border-radius:50%; border:2px solid var(--line); flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; background:var(--card);
+  }
+  .check-item.done{color:var(--ink); background:var(--pass-soft); border-color:transparent;}
+  .check-item.done .box{background:var(--pass); border-color:var(--pass);}
+  .check-item.done .box::after{content:"✓"; color:#fff; font-size:11px; font-weight:800;}
+  .check-item.scanning .box{border-color:var(--accent);}
+
+  .viewfinder{
+    position:relative; height:160px; border-radius:14px; overflow:hidden;
+    background:var(--camera-bg); flex-shrink:0;
+  }
+  .viewfinder .corner{position:absolute; width:18px; height:18px; border:3px solid var(--accent); opacity:.9;}
+  .viewfinder .c-tl{top:8px; left:8px; border-right:none; border-bottom:none;}
+  .viewfinder .c-tr{top:8px; right:8px; border-left:none; border-bottom:none;}
+  .viewfinder .c-bl{bottom:8px; left:8px; border-right:none; border-top:none;}
+  .viewfinder .c-br{bottom:8px; right:8px; border-left:none; border-top:none;}
+  .viewfinder .scanline{
+    position:absolute; left:6%; width:88%; height:2px; background:var(--accent);
+    box-shadow:0 0 10px var(--accent); top:10%;
+  }
+  @media (prefers-reduced-motion: no-preference){
+    .viewfinder .scanline{animation:scan 1.6s ease-in-out infinite;}
+  }
+  @keyframes scan{
+    0%{top:8%;} 50%{top:86%;} 100%{top:8%;}
+  }
+  .viewfinder .bbox{
+    position:absolute; border-radius:6px; border:2px solid var(--pass);
+    top:12%; left:26%; width:48%; height:76%;
+    display:flex; align-items:flex-end; justify-content:flex-start;
+  }
+  .viewfinder .bbox.fail{border-color:var(--block);}
+  .viewfinder .bbox .tag{
+    transform:translateY(100%);
+    font-family:var(--font-mono); font-size:10.5px; font-weight:700;
+    background:var(--pass); color:#06210f; padding:2px 6px; border-radius:0 0 4px 4px;
+  }
+  .viewfinder .bbox.fail .tag{background:var(--block); color:#2a0705;}
+
+  .ticket{
+    background:var(--chip); border:1px dashed #C9CDD3; border-radius:12px; padding:14px;
+    font-family:var(--font-mono); font-size:12px; color:var(--ink-dim); display:flex; flex-direction:column; gap:4px;
+  }
+  .ticket b{color:var(--ink); font-size:13px;}
+
+  .bottom-nav{
+    display:flex; border-top:1px solid var(--line); background:var(--card);
+  }
+  .bottom-nav .tab{
+    flex:1; text-align:center; padding:10px 0 12px; font-size:11px; color:var(--ink-dim);
+    background:none; border:none; cursor:pointer; font-family:inherit;
+  }
+  .bottom-nav .tab.active{color:var(--accent); font-weight:700;}
+  .bottom-nav .tab .ic{display:block; font-size:16px; margin-bottom:2px;}
+
+  .toast{
+    position:fixed; left:50%; bottom:28px; transform:translate(-50%,10px);
+    background:var(--ink); color:#fff; font-size:13px;
+    padding:10px 16px; border-radius:100px; box-shadow:0 10px 30px rgba(0,0,0,.25);
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:50;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0);}
+</style>
+</head>
+<body>
+
+<div class="canvas">
+  <div class="app-col">
+    <div id="screen"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  var state = {
+    page: 'dashboard',
+    authView: 'normal',
+    authBusy:false, authDone:null, authAllDone:false, authTime:null,
+    helmetBusy:false, helmetResult:null, helmetTime:null
+  };
+
+  function $(id){ return document.getElementById(id); }
+
+  function toast(msg){
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+  }
+
+  function brandHead(){
+    return '<div class="brandmark"><span class="mark">🛴</span><span class="word">라이드게이트</span></div>';
+  }
+
+  function pageHead(title, sub, backTo){
+    return '' +
+    '<div class="page-head">' +
+      (backTo ? '<button class="back-btn" onclick="setPage(\''+backTo+'\')">←</button>' : '') +
+      '<div class="titles"><div class="scr-title" style="font-size:17px">'+title+'</div><div class="scr-sub" style="font-size:12px">'+sub+'</div></div>' +
+    '</div>';
+  }
+
+  function bottomNav(active){
+    function tab(key, icon, label){
+      return '<button class="tab'+(active===key?' active':'')+'" onclick="setPage(\''+key+'\')"><span class="ic">'+icon+'</span>'+label+'</button>';
+    }
+    return '<div class="bottom-nav">' +
+      tab('dashboard','🏠','홈') +
+      tab('auth','🪪','재인증') +
+      tab('helmet','🛡️','헬멧확인') +
+    '</div>';
+  }
+
+  /* ---- sample regional accident chart (illustrative placeholder, not real data) ---- */
+  function accidentChartSVG(){
+    var values = [8,10,7,9,14,18,16,20,15,11,9,7];
+    var months = ['9월','10월','11월','12월','1월','2월','3월','4월','5월','6월','7월','8월'];
+    var barW = 15, gap = 4, x0 = 6, baseY = 54, maxH = 42;
+    var max = Math.max.apply(null, values);
+    var bars = '';
+    for(var i=0;i<values.length;i++){
+      var h = Math.round((values[i]/max)*maxH);
+      var x = x0 + i*(barW+gap);
+      var y = baseY - h;
+      bars += '<rect class="bar-fill" x="'+x+'" y="'+y+'" width="'+barW+'" height="'+h+'" rx="3"><title>'+months[i]+' · 샘플 '+values[i]+'건</title></rect>';
+    }
+    var totalW = x0*2 + values.length*(barW+gap) - gap;
+    return '<svg viewBox="0 0 '+totalW+' 60" role="img" aria-label="최근 12개월 지역 사고 건수 샘플 차트">' +
+      '<line class="baseline" x1="'+x0+'" y1="'+baseY+'" x2="'+(totalW-x0)+'" y2="'+baseY+'"></line>' +
+      bars +
+      '</svg>';
+  }
+
+  /* ---------------- PAGE TEMPLATES ---------------- */
+  var TEMPLATES = {
+
+    dashboard: function(){
+      var authStatus = state.authAllDone ?
+        '<div class="status-chip ok"><div class="lbl">재인증</div><div class="val">완료 · '+state.authTime+'</div></div>' :
+        '<div class="status-chip"><div class="lbl">재인증</div><div class="val">확인 필요</div></div>';
+
+      var helmetStatus;
+      if(state.helmetResult === true){
+        helmetStatus = '<div class="status-chip ok"><div class="lbl">헬멧확인</div><div class="val">완료 · '+state.helmetTime+'</div></div>';
+      } else if(state.helmetResult === false){
+        helmetStatus = '<div class="status-chip"><div class="lbl">헬멧확인</div><div class="val" style="color:var(--block)">미착용 감지</div></div>';
+      } else {
+        helmetStatus = '<div class="status-chip"><div class="lbl">헬멧확인</div><div class="val">확인 필요</div></div>';
+      }
+
+      var readyBanner = (state.authAllDone && state.helmetResult === true) ?
+        '<div class="banner pass">✅ 주행 가능 상태입니다. 안전하게 이동하세요.</div>' :
+        '<div class="banner warn">🛴 탑승 전 재인증과 헬멧 확인을 완료해주세요.</div>';
+
+      var helmetLocked = !state.authAllDone;
+      var reauthTile = '' +
+        '<button class="tile'+(state.authAllDone?' done':'')+'" onclick="setPage(\'auth\')">' +
+          '<span class="ic">🪪</span>' +
+          '<span><span class="t">재인증하기</span><span class="d" style="display:block">신원·면허 정보 재확인</span></span>' +
+          '<span class="chev">›</span>' +
+        '</button>';
+      var helmetTile = '' +
+        '<button class="tile'+(helmetLocked?' locked':(state.helmetResult===true?' done':''))+'" onclick="setPage(\'helmet\')">' +
+          '<span class="ic">'+(helmetLocked?'🔒':'🛡️')+'</span>' +
+          '<span><span class="t">헬멧 확인하기</span><span class="d" style="display:block">'+(helmetLocked?'재인증 완료 후 이용 가능':'AI 카메라로 착용 여부 판별')+'</span></span>' +
+          '<span class="chev">›</span>' +
+        '</button>';
+
+      return '' +
+      '<div class="app-main">' +
+        brandHead() +
+        '<div><div class="scr-title">안녕하세요, 민서 님</div><div class="scr-sub">오늘도 안전하게 이동해요</div></div>' +
+        readyBanner +
+        '<div class="status-row">'+authStatus+helmetStatus+'</div>' +
+        reauthTile +
+        helmetTile +
+        '<div class="stat-card">' +
+          '<div class="hd"><span class="t">캠퍼스 인근 최근 1년 사고 현황</span><span class="sample-tag">샘플</span></div>' +
+          accidentChartSVG() +
+          '<div class="cap-row"><span>9월</span><span>8월</span></div>' +
+          '<div class="foot-note">실제 지역 사고 데이터 연동 예정 · 현재는 샘플 값입니다.</div>' +
+        '</div>' +
+        '<div style="flex:1"></div>' +
+      '</div>' +
+      bottomNav('dashboard');
+    },
+
+    auth: function(){
+      if(state.authView === 'blocked'){
+        return '' +
+        '<div class="app-main">' +
+          pageHead('본인·면허 재인증','위반 사례 데모','dashboard') +
+          '<div class="rider-card"><div class="avatar" style="background:var(--block);">?</div><div><div class="name">등록되지 않은 이용자</div><div class="meta">LICENSE 불일치 · 만 16세</div></div></div>' +
+          '<div class="viewfinder"><span class="corner c-tl" style="border-color:var(--block)"></span><span class="corner c-tr" style="border-color:var(--block)"></span><span class="corner c-bl" style="border-color:var(--block)"></span><span class="corner c-br" style="border-color:var(--block)"></span></div>' +
+          '<div class="banner block">🚫 면허 정보가 확인되지 않았습니다. 무면허 이용이 의심되어 대여가 제한됩니다.</div>' +
+          '<div style="flex:1"></div>' +
+          '<button class="btn btn-block" disabled>대여 제한됨</button>' +
+          '<button class="btn-link" onclick="state.authView=\'normal\'; render()" style="align-self:center">정상 인증 흐름 다시 보기</button>' +
+        '</div>' +
+        bottomNav('auth');
+      }
+
+      var items = [
+        {key:'face', label:'안면 인식 대조'},
+        {key:'license', label:'운전면허 정보 대조'},
+        {key:'history', label:'최근 이용 이력 확인'}
+      ];
+      var checklistHtml = items.map(function(it){
+        var done = state.authDone && state.authDone[it.key];
+        return '<div class="check-item'+(done?' done':'')+'"><span class="box"></span>'+it.label+'</div>';
+      }).join('');
+
+      return '' +
+      '<div class="app-main">' +
+        pageHead('본인·면허 재인증', state.authAllDone ? '재인증 완료됨' : '탑승 전 신원과 면허를 다시 확인할게요', 'dashboard') +
+        '<div class="rider-card"><div class="avatar">민서</div><div><div class="name">김민서 님</div><div class="meta">LICENSE •••• 4821 · 2종 원동기</div></div></div>' +
+        '<div class="viewfinder">' +
+          '<span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>' +
+          (state.authBusy ? '<div class="scanline"></div>' : '') +
+        '</div>' +
+        '<div class="checklist">'+checklistHtml+'</div>' +
+        (state.authAllDone ? '<div class="banner pass">✅ 재인증이 완료되었습니다.</div>' : '') +
+        '<div style="flex:1"></div>' +
+        (state.authAllDone ?
+          '<button class="btn btn-primary" onclick="setPage(\'helmet\')">헬멧 확인하러 가기 →</button>' :
+          '<button class="btn btn-primary" '+(state.authBusy?'disabled':'')+' onclick="startAuthScan()">'+(state.authBusy?'대조 중…':'재인증 시작')+'</button>'
+        ) +
+        '<button class="btn-link" onclick="state.authView=\'blocked\'; render()" style="align-self:center">위반 사례 보기 (면허 불일치 데모)</button>' +
+      '</div>' +
+      bottomNav('auth');
+    },
+
+    helmet: function(){
+      if(!state.authAllDone){
+        return '' +
+        '<div style="display:flex; flex-direction:column; min-height:100%;">' +
+          '<div style="padding:20px 22px 0;">'+pageHead('헬멧 착용 확인','','dashboard')+'</div>' +
+          '<div class="hero-main">' +
+            '<div class="hero-icon muted">🔒</div>' +
+            '<div><div class="hero-title">먼저 재인증을 완료해주세요</div><div class="hero-sub" style="margin-top:10px">헬멧 확인은 신원·면허 재인증을 마친 뒤 진행할 수 있어요.</div></div>' +
+            '<button class="btn btn-primary hero-cta" onclick="setPage(\'auth\')">재인증하러 가기</button>' +
+          '</div>' +
+        '</div>' +
+        bottomNav('helmet');
+      }
+
+      var res = state.helmetResult;
+
+      if(res === true && !state.helmetBusy){
+        return '' +
+        '<div style="display:flex; flex-direction:column; min-height:100%;">' +
+          '<div style="padding:20px 22px 0;">'+pageHead('헬멧 착용 확인','','dashboard')+'</div>' +
+          '<div class="hero-main">' +
+            '<div class="hero-icon">🔓</div>' +
+            '<div><div class="hero-title">주행 가능 상태로<br/>전환됐어요</div><div class="hero-sub" style="margin-top:10px">재인증과 헬멧 확인을 모두 통과했어요. 안전하게 이동하세요.</div></div>' +
+            '<div class="hero-meta">RIDE-CODE&nbsp; RG-20260811-0842<br/>VERIFIED&nbsp; 재인증 ✓ &nbsp;헬멧 ✓</div>' +
+            '<button class="btn btn-ghost hero-cta" onclick="setPage(\'dashboard\')">대시보드로 돌아가기</button>' +
+          '</div>' +
+        '</div>' +
+        bottomNav('helmet');
+      }
+
+      var showResult = res !== null && !state.helmetBusy;
+      var boxHtml = '';
+      if(state.helmetBusy){
+        boxHtml = '<div class="scanline"></div>';
+      } else if(showResult){
+        boxHtml = '<div class="bbox fail"><span class="tag">NO HELMET</span></div>';
+      }
+      var resultBanner = showResult ?
+        '<div class="banner block">🚫 안전모가 감지되지 않았습니다. 착용 후 다시 시도해주세요.</div>' : '';
+
+      var actionHtml;
+      if(state.helmetBusy){
+        actionHtml = '<button class="btn btn-primary" disabled>판별 중…</button>';
+      } else if(res === false){
+        actionHtml = '<button class="btn btn-primary" onclick="runHelmetScan(true)">헬멧 착용 후 다시 스캔</button>';
+      } else {
+        actionHtml =
+          '<button class="btn btn-primary" onclick="runHelmetScan(true)">헬멧 착용 상태로 스캔</button>' +
+          '<button class="btn btn-ghost" onclick="runHelmetScan(false)">헬멧 미착용 상태로 스캔</button>';
+      }
+
+      return '' +
+      '<div class="app-main">' +
+        pageHead('헬멧 착용 확인','AI 카메라가 착용 여부를 실시간으로 판별해요','dashboard') +
+        '<div class="viewfinder">' +
+          '<span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>' +
+          boxHtml +
+        '</div>' +
+        resultBanner +
+        '<div style="flex:1"></div>' +
+        '<div style="display:flex; flex-direction:column; gap:10px;">' + actionHtml + '</div>' +
+      '</div>' +
+      bottomNav('helmet');
+    }
+  };
+
+  function render(){
+    $('screen').innerHTML = TEMPLATES[state.page]();
+  }
+
+  function setPage(name){
+    state.page = name;
+    render();
+  }
+
+  function resetAuth(){
+    state.authBusy = false;
+    state.authDone = {face:false, license:false, history:false};
+    state.authAllDone = false;
+    state.authTime = null;
+  }
+
+  function resetHelmet(){
+    state.helmetBusy = false;
+    state.helmetResult = null;
+    state.helmetTime = null;
+  }
+
+  function startAuthScan(){
+    if(state.authBusy) return;
+    state.authView = 'normal';
+    state.authDone = {face:false, license:false, history:false};
+    state.authAllDone = false;
+    state.authBusy = true;
+    render();
+    var order = ['face','license','history'];
+    order.forEach(function(key, i){
+      setTimeout(function(){
+        state.authDone[key] = true;
+        if(i === order.length - 1){
+          state.authBusy = false;
+          state.authAllDone = true;
+          state.authTime = '08:42';
+        }
+        render();
+      }, 650 * (i+1));
+    });
+  }
+
+  function runHelmetScan(withHelmet){
+    state.helmetBusy = true;
+    state.helmetResult = null;
+    render();
+    setTimeout(function(){
+      state.helmetBusy = false;
+      state.helmetResult = withHelmet;
+      state.helmetTime = withHelmet ? '08:45' : null;
+      render();
+    }, 900);
+  }
+
+  resetAuth();
+  resetHelmet();
+  render();
+</script>
+
+</body>
+</html>
